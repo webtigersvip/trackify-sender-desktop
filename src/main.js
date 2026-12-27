@@ -172,6 +172,25 @@ const campSummary = (c) => {
     total: c.recipients.length, active: n('active'), done: n('done'), bounced: n('bounced'), failed: n('failed'), skipped: n('skipped'), replied: n('replied'), unsubscribed: n('unsubscribed'), sent, pause_reason: c.pause_reason || null,
     ab: c.steps[0]?.subjectB ? true : false, schedule: c.schedule, mailbox_ids: c.mailbox_ids, rotation: c.rotation || 'round_robin' };
 };
+// v1.4: per-campaign counts for the website's Sender analytics (reply/click-first KPIs).
+// Only numbers and sending domains are sent, never recipient addresses. Every 10 minutes, only when changed.
+let lastReport = { at: 0, sig: '' };
+async function reportStats(force) {
+  if (!token() || (!force && Date.now() - lastReport.at < 10 * 60e3)) return;
+  const campaigns = store.campaigns.filter((c) => c.tracker_id).map((c) => {
+    const reached = c.recipients.filter((r) => (r.history || []).length > 0 || r.status === 'bounced'); // attempted (a bounce has no ok send)
+    const n = (st) => c.recipients.filter((r) => r.status === st).length;
+    return { tracker_id: c.tracker_id, recipients: reached.length, sent: reached.reduce((t, r) => t + (r.history || []).filter((h) => h.ok).length, 0),
+      replied: n('replied'), bounced: n('bounced'), unsubscribed: n('unsubscribed'), started_at: c.started_at || null };
+  }).filter((c) => c.recipients > 0);
+  if (!campaigns.length) return;
+  const domains = [...new Set(store.mailboxes.map((m) => String(m.fromEmail || '').split('@')[1]?.toLowerCase()).filter(Boolean))];
+  const sig = JSON.stringify([campaigns, domains]);
+  lastReport.at = Date.now();
+  if (sig === lastReport.sig) return;
+  await api('report', { campaigns: campaigns.slice(0, 200), domains });
+  lastReport.sig = sig;
+}
 async function engagement(c) {
   const cached = eng.engagement.get(c.id);
   if (cached && Date.now() - cached.at < 10 * 60e3) return cached;
@@ -691,7 +710,7 @@ app.whenReady().then(() => {
   createWindow();
   setupTray();
   setInterval(() => { tick().catch(() => {}); }, 3000);
-  setInterval(() => { checkAllReplies().catch(() => {}); refreshTray(); }, 60e3);
+  setInterval(() => { checkAllReplies().catch(() => {}); refreshTray(); reportStats().catch(() => {}); }, 60e3);
   // v1.3: register mailboxes added with older versions (server-side mailbox limit)
   setTimeout(async () => { for (const m of store.mailboxes) { try { await api('mailbox_register', { email: m.fromEmail }); if (m.blocked) { m.blocked = null; } } catch (e) { if (e.code === 'mailbox_limit') m.blocked = e.message; } } save(); }, 5000);
   setInterval(() => { if (token()) api('me').then((me) => { store.me = me; if (isGold() || me.limits?.used_today < me.limits?.daily) eng.dailyWait = 0; save(); send('limits', limits()); }).catch(() => {}); }, 15 * 60e3);
