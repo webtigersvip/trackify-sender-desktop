@@ -19,8 +19,8 @@ jobs:
         include:
           - os: windows-latest
             target: --win
-          - os: macos-14
-            target: --mac
+          # Mac builds are paused: GitHub gives this account no macOS runner (macos-latest stays queued,
+          # macos-14 "not supported"). Re-add when that works:  - os: macos-latest / target: --mac
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -72,6 +72,9 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           # latest.yml + .blockmap let installed apps update themselves (electron-updater)
+          body: |
+            Windows update. The Mac version is coming soon: Mac users can keep using 1.3.0.
+            New: reports replies, bounces and unsubscribes per campaign (counts only, no email addresses) to Sender > Analytics on trackify.email.
           files: |
             out/**/*.exe
             out/**/*.dmg

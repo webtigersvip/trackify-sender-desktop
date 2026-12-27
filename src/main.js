@@ -444,7 +444,8 @@ async function checkUpdates() {
     if (process.platform === 'win32') { await autoUpdater.checkForUpdates(); return; }
     const r = await fetch('https://api.github.com/repos/blkblkaaaa/trackify-sender-desktop/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
     const rel = await r.json(); const v = String(rel.tag_name || '').replace(/^v/, '');
-    if (/^\d+\.\d+\.\d+$/.test(v) && newer(v, app.getVersion())) setUpdate({ state: 'available-manual', version: v });
+    const hasMac = (rel.assets || []).some((x) => /\.dmg$/i.test(x.name || '')); // Windows-only releases don't nag Mac users
+    if (hasMac && /^\d+\.\d+\.\d+$/.test(v) && newer(v, app.getVersion())) setUpdate({ state: 'available-manual', version: v });
   } catch { /* offline: try later */ }
 }
 function setupUpdater() {
